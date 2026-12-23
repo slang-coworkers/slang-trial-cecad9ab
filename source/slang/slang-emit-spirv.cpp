@@ -8093,10 +8093,24 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                 if (alignedAttr)
                     sizeAndAlignment.alignment = (int)getIntVal(alignedAttr->getAlignment());
                 else
-                    getNaturalSizeAndAlignment(
+                {
+                    // The pointee of a pointer with an explicit data layout is laid
+                    // out with that layout's rules, so query it with the matching
+                    // rule. A natural-rules query here would also cache natural-rule
+                    // size and offset decorations on the type, which then shadow the
+                    // type's own layout when member offsets are emitted.
+                    auto rules = IRTypeLayoutRules::getNatural();
+                    if (auto dataLayout = ptrType->getDataLayout())
+                        if (auto ruleName = getTypeLayoutRuleNameFromOp(
+                                dataLayout->getOp(),
+                                IRTypeLayoutRuleName::Natural))
+                            rules = IRTypeLayoutRules::get(*ruleName);
+                    getSizeAndAlignment(
                         m_targetRequest,
+                        rules,
                         ptrType->getValueType(),
                         &sizeAndAlignment);
+                }
 
                 alignmentOut = sizeAndAlignment.alignment;
                 if (alignmentOut != -1)
